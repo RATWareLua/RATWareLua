@@ -16,7 +16,7 @@ CARDS = [
     ("Lepidoptera-Executor", "C#", ["Executor for WuWa"]),
     ("MYBLib", "C", ["N-body motion and orbits,", "reproducible to the bit"]),
     ("Vivian", "C", ["Stores data as a", "living genome"]),
-    ("UiLib", "LUAU", ["UI library styled after", "NieR: Automata"]),
+    ("SoSHub", "C++", ["Companion menu for", "Shards Of Solitude"]),
     ("ESPlib", "LUAU", ["ESP library for Roblox"]),
 ]
 
@@ -201,13 +201,41 @@ def art_genome():
     return f'<g transform="rotate(24)">{g}</g>', css
 
 
-def art_menu():
-    rows = "".join(rect(-46, -28 + 20 * i, 82, 14, "#c9c9cc") + rect(-42, -24 + 20 * i, 6, 6, "#0b0b0c")
-                   + rect(-30, -23 + 20 * i, (40, 54, 30, 46)[i], 4, "#0b0b0c") for i in range(4))
-    pick = rect(-46, -28, 82, 14, "#0b0b0c") + rect(-42, -24, 6, 6, RED) + rect(-30, -23, 48, 4, "#e6e6e6")
-    frame_ = line("M-56-58H56V58H-56ZM-52-54H52V54H-52Z", "#0b0b0c", 2) + rect(-46, -47, 58, 9, "#0b0b0c") + rect(41, -28, 5, 74, "#c9c9cc") + rect(41, -28, 5, 24, "#0b0b0c")
-    return (frame_ + rows + f'<g class="p">{pick}</g>',
-            "@keyframes pick{0%{transform:none}25%{transform:translateY(20px)}50%{transform:translateY(40px)}75%{transform:translateY(60px)}}.p{animation:pick 4s steps(1,end) infinite}")
+def trace(mask, k, x, y):
+    """Outlines of a mask, holes too, with the point x, y of the picture at 0,0."""
+    found = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)[0]
+    return "".join(poly((cv2.approxPolyDP(c, .8, True)[:, 0] - (x, y)) * k) for c in found if cv2.contourArea(c) > 12)
+
+
+def art_miyuki():
+    """Miyuki, traced from her model in the game: MIYUKI.png has one grey for each part and the writing of her talisman."""
+    m = cv2.imread(str(HERE / "MIYUKI.png"), cv2.IMREAD_GRAYSCALE)
+    m, ink = m[:, :510], m[:, 510:] < 128
+    k, x, y = .35, 255, 254
+    part = lambda *greys: trace(np.isin(m, greys), k, x, y)
+    hair, hat, jacket, face, jaw, eye = 0, 50, 100, 150, 200, 230
+    whole = f'<g fill-rule="evenodd">{path(part(hair, hat, jacket, face, jaw, eye), "#0b0b0c")}</g>'
+    lines = line(part(jacket) + part(face, jaw, eye), "#55555a", 1.5) + path(part(jaw), "#8a8a8e")
+    brim = line("M-49-47L-39-41Q0-55 38-41L49-47M-49-59Q0-79 50-59", "#d2d2d4", 2)
+    body = f'<defs><clipPath id="m"><path d="M-80-90H76V90H-80z"/></clipPath></defs><g clip-path="url(#m)">{whole}{lines}</g>'
+
+    def eyes(glow):  # a third larger than hers, or they are lost in the grain
+        out = ""
+        for half, pupil in ((slice(0, x), (213, 259)), (slice(x, None), (300, 259))):
+            one = np.zeros_like(m)
+            one[:, half] = m[:, half] == eye
+            cx, cy = (c.mean() for c in np.where(one)[::-1])
+            out += at((cx - x) * k, (cy - y) * k, 1.35, path(trace(one, k, cx, cy), glow)
+                      + f'<circle cx="{(pupil[0] - cx) * k:.1f}" cy="{(pupil[1] - cy) * k:.1f}" r="1.9" fill="#0b0b0c"/>')
+        return out
+
+    paper = (path("M-10 0H10V63L4 60L-2 65L-10 61Z", "#f2f2f2", 'stroke="#0b0b0c" stroke-width="2"')
+             + f'<g fill-rule="evenodd">{path(trace(ink, .122, 70, -24), RED)}</g>')
+    waves, css = flip([f'<g transform="skewX({lean}) scale(1 {tall})">{paper}</g>' for lean, tall in ((0, 1), (3, .99), (8, .93), (5, .97), (0, 1), (-3, .99))], 3)
+    return (body + brim + f'<g class="calm">{eyes("#e6e6e6")}</g><g class="mad">{eyes(RED)}</g>' + at(-4, -69, 1, waves),
+            css + "@keyframes mad{0%,41%{opacity:1}42%,45%{opacity:0}46%,54%{opacity:1}55%,95%{opacity:0}96%,100%{opacity:1}}"
+            "@keyframes calm{0%,54%{opacity:0}55%,91%{opacity:1}92%,100%{opacity:0}}"
+            ".mad{animation:mad 3s steps(1,end) infinite}.calm{animation:calm 3s steps(1,end) infinite}")
 
 
 def art_target():
@@ -237,7 +265,7 @@ def tape(text, right, y, angle):
 
 def cards():
     w, h = 560, 196
-    arts = (art_map, art_moth, art_orbits, art_genome, art_menu, art_target)
+    arts = (art_map, art_moth, art_orbits, art_genome, art_miyuki, art_target)
     for i, (name, lang, lines) in enumerate(CARDS):
         art, css = arts[i]()
         torn = [(w - 11, 11), (w - 11, h - 11)] + [(w - 170 + random.uniform(-5, 5), y) for y in np.linspace(h - 11, 11, 12)]
